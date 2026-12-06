@@ -11,7 +11,7 @@ const FRONT_AXIS = new THREE.Vector3(0, 0, 1);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 const TOP_VIEW_TILT = 0.08;
-const ISOLATION_OPACITY = 0.06;
+const IS_MOBILE = window.matchMedia("(pointer: coarse)").matches;
 
 const container = document.getElementById("brain-viewer");
 
@@ -25,11 +25,11 @@ scene.background = new THREE.Color("#020617");
 const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
 
 const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !IS_MOBILE,
     alpha: false
 });
 
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -76,6 +76,10 @@ controls.mouseButtons = {
     RIGHT: THREE.MOUSE.PAN
 };
 
+controls.addEventListener("change", () => {
+    needsRender = true;
+});
+
 controls.touches = {
     ONE: THREE.TOUCH.ROTATE,
     TWO: THREE.TOUCH.DOLLY_PAN
@@ -96,6 +100,7 @@ let modelRadius = 1;
 let selectedMeshes = new Set();
 let focusAnimation = null;
 let pointerStart = null;
+let needsRender = true;
 
 const meshMap = new Map();
 const originalMaterials = new Map();
@@ -370,14 +375,7 @@ function resolvePartMeshes(part) {
     return [...resolved];
 }
 
-function createMaterialVariants(original) {
-    const transparent = original.clone();
-
-    transparent.side = THREE.DoubleSide;
-    transparent.transparent = true;
-    transparent.depthWrite = false;
-    transparent.alphaTest = 0;
-
+function createHighlightMaterial(original) {
     const highlight = original.clone();
 
     if (highlight.color) {
@@ -393,10 +391,10 @@ function createMaterialVariants(original) {
     highlight.opacity = 1;
     highlight.depthWrite = true;
 
-    return { transparent, highlight };
+    return highlight;
 }
 
-function getVisualMaterials(mesh) {
+function getHighlightMaterial(mesh) {
     if (visualMaterialCache.has(mesh.uuid)) {
         return visualMaterialCache.get(mesh.uuid);
     }
@@ -405,17 +403,19 @@ function getVisualMaterials(mesh) {
 
     if (!original) return null;
 
-    const variants = Array.isArray(original)
-        ? original.map(createMaterialVariants)
-        : createMaterialVariants(original);
+    const highlight = Array.isArray(original)
+        ? original.map(createHighlightMaterial)
+        : createHighlightMaterial(original);
 
-    visualMaterialCache.set(mesh.uuid, variants);
+    visualMaterialCache.set(mesh.uuid, highlight);
 
-    return variants;
+    return highlight;
 }
 
 function applyVisualAppearance() {
     if (!brainRoot) return;
+
+    const isolating = selectedMeshes.size > 0;
 
     brainRoot.traverse(mesh => {
         if (!mesh.isMesh) return;
@@ -425,40 +425,19 @@ function applyVisualAppearance() {
         if (!original) return;
 
         if (selectedMeshes.has(mesh)) {
-            const variants = getVisualMaterials(mesh);
+            const highlight = getHighlightMaterial(mesh);
 
-            if (!variants) return;
-
-            mesh.material = Array.isArray(variants)
-                ? variants.map(item => item.highlight)
-                : variants.highlight;
-
-            return;
-        }
-
-        if (selectedMeshes.size > 0) {
-            const variants = getVisualMaterials(mesh);
-
-            if (!variants) return;
-
-            const materials = Array.isArray(variants)
-                ? variants.map(item => item.transparent)
-                : [variants.transparent];
-
-            materials.forEach(material => {
-                material.opacity = ISOLATION_OPACITY;
-                material.needsUpdate = true;
-            });
-
-            mesh.material = Array.isArray(variants)
-                ? materials
-                : materials[0];
+            mesh.material = highlight || original;
+            mesh.visible = true;
 
             return;
         }
 
         mesh.material = original;
+        mesh.visible = !isolating;
     });
+
+    needsRender = true;
 }
 
 function highlightMeshes(meshes) {
@@ -809,6 +788,12 @@ loader.load(
                     detail: report
                 })
             );
+
+            const resetViewButton = document.getElementById("reset-brain-view");
+
+            if (resetViewButton) {
+                resetViewButton.disabled = false;
+            }
         } catch (error) {
             console.error("Brain initialization error:", error);
         }
@@ -945,11 +930,13 @@ renderer.domElement.addEventListener("pointerup", event => {
 
     raycaster.setFromCamera(pointer, camera);
 
-    const hits = raycaster.intersectObject(brainRoot, true);
+    const hit = raycaster
+        .intersectObject(brainRoot, true)
+        .find(item => item.object.visible);
 
-    if (!hits.length) return;
+    if (!hit) return;
 
-    const clickedMesh = hits[0].object;
+    const clickedMesh = hit.object;
 
     const entry = [...meshMap.values()].find(item =>
         item.meshes.includes(clickedMesh)
@@ -976,6 +963,7 @@ function resizeViewer() {
     camera.updateProjectionMatrix();
 
     renderer.setSize(width, height);
+    needsRender = true;
 }
 
 const resizeObserver = new ResizeObserver(resizeViewer);
@@ -988,18 +976,10 @@ window.addEventListener("beforeunload", () => {
     controls.dispose();
     dracoLoader.dispose();
 
-    for (const variants of visualMaterialCache.values()) {
-        const materials = Array.isArray(variants)
-            ? variants.flatMap(item => [
-                item.transparent,
-                item.highlight
-            ])
-            : [
-                variants.transparent,
-                variants.highlight
-            ];
-
-        materials.forEach(material => material.dispose());
+    for (const materials of visualMaterialCache.values()) {
+        (Array.isArray(materials) ? materials : [materials]).forEach(material =>
+            material.dispose()
+        );
     }
 
     visualMaterialCache.clear();
@@ -1014,9 +994,13 @@ function animate() {
     const deltaTime = Math.min(clock.getDelta(), 0.05);
 
     updateFocusAnimation(deltaTime);
-    controls.update();
 
-    renderer.render(scene, camera);
+    const controlsChanged = controls.update();
+
+    if (controlsChanged || needsRender) {
+        renderer.render(scene, camera);
+        needsRender = false;
+    }
 }
 
 animate();
