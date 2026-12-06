@@ -673,8 +673,6 @@ document.addEventListener("DOMContentLoaded", () => {
             ...window.brainViewer.getMapping().values()
         ];
 
-        window.brainViewer.setTransparency(currentTransparency);
-
         buildStructureCollection();
 
         if (selectedStructure) {
