@@ -13,10 +13,10 @@ const MANIFEST_URL = "/static/neuroverse/models/manifest.json";
 // FRONT_AXIS: direction the camera sits for the front view
 //             (the way the brain's frontal pole faces).
 // Back view is always the exact opposite of FRONT_AXIS.
-// If front/back appear swapped, change FRONT_AXIS to (-1, 0, 0).
-// If the side view shows the wrong hemisphere, change SIDE_AXIS to (0, 0, -1).
-const SIDE_AXIS = new THREE.Vector3(0, 0, 1);
-const FRONT_AXIS = new THREE.Vector3(1, 0, 0);
+// If front/back appear swapped, change FRONT_AXIS to (0, 0, -1).
+// If the side view shows the wrong hemisphere, change SIDE_AXIS to (-1, 0, 0).
+const SIDE_AXIS = new THREE.Vector3(1, 0, 0);
+const FRONT_AXIS = new THREE.Vector3(0, 0, 1);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 // Must stay larger than controls.minPolarAngle so the top view is not clamped.
