@@ -81,6 +81,10 @@ document.addEventListener("DOMContentLoaded", () => {
             : "region";
     }
 
+    function displayCategoryFor(entry, relatedPart) {
+        return relatedPart?.category || categoryForManifest(entry);
+    }
+
     function categoryColor(category) {
         const colors = {
             lobe: "#38bdf8",
@@ -152,23 +156,35 @@ document.addEventListener("DOMContentLoaded", () => {
     // =================================================
 
     function buildStructureCollection() {
-        const databaseStructures = djangoParts.map(part => ({
-            ...part,
-            type: "django",
-            label: part.name,
-            displayCategory: part.category || "region",
-            side: null,
-            region: "",
-            relatedPart: part
-        }));
+        const atlasStructures = manifestParts.map(entry => {
+            const relatedPart = findRelatedDjangoPart(entry);
 
-        const atlasStructures = manifestParts.map(entry => ({
-            ...entry,
-            type: "manifest",
-            label: entry.label || entry.name,
-            displayCategory: categoryForManifest(entry),
-            relatedPart: findRelatedDjangoPart(entry)
-        }));
+            return {
+                ...entry,
+                type: "manifest",
+                label: entry.label || entry.name,
+                displayCategory: displayCategoryFor(entry, relatedPart),
+                relatedPart
+            };
+        });
+
+        const matchedDjangoIds = new Set(
+            atlasStructures
+                .map(structure => structure.relatedPart?.id)
+                .filter(id => id !== undefined && id !== null)
+        );
+
+        const databaseStructures = djangoParts
+            .filter(part => !matchedDjangoIds.has(part.id))
+            .map(part => ({
+                ...part,
+                type: "django",
+                label: part.name,
+                displayCategory: part.category || "region",
+                side: null,
+                region: "",
+                relatedPart: part
+            }));
 
         allStructures = [
             ...databaseStructures,
@@ -176,8 +192,10 @@ document.addEventListener("DOMContentLoaded", () => {
         ];
 
         console.log(
-            `NEUROVERSE: ${databaseStructures.length} database structures, ` +
-            `${atlasStructures.length} atlas structures.`
+            `NEUROVERSE: ${databaseStructures.length} database-only structures, ` +
+            `${atlasStructures.length} atlas structures, ` +
+            `${djangoParts.length - databaseStructures.length} ` +
+            `duplicate database records hidden.`
         );
 
         renderStructures();
@@ -620,12 +638,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (!entry) return;
 
+            const relatedPart = findRelatedDjangoPart(entry);
+
             const structure = {
                 ...entry,
                 type: "manifest",
                 label: entry.label || entry.name,
-                displayCategory: categoryForManifest(entry),
-                relatedPart: findRelatedDjangoPart(entry)
+                displayCategory: displayCategoryFor(entry, relatedPart),
+                relatedPart
             };
 
             selectStructure(structure, {
