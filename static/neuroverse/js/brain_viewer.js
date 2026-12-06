@@ -6,21 +6,12 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 const MODEL_URL = "/static/neuroverse/models/brain.glb";
 const MANIFEST_URL = "/static/neuroverse/models/manifest.json";
 
-// -------------------------------------------------
-// ANATOMICAL ORIENTATION OF THE GLB
-// -------------------------------------------------
-// SIDE_AXIS: direction the camera sits for the side view.
-// FRONT_AXIS: direction the camera sits for the front view
-//             (the way the brain's frontal pole faces).
-// Back view is always the exact opposite of FRONT_AXIS.
-// If front/back appear swapped, change FRONT_AXIS to (0, 0, -1).
-// If the side view shows the wrong hemisphere, change SIDE_AXIS to (-1, 0, 0).
 const SIDE_AXIS = new THREE.Vector3(1, 0, 0);
 const FRONT_AXIS = new THREE.Vector3(0, 0, 1);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
-// Must stay larger than controls.minPolarAngle so the top view is not clamped.
 const TOP_VIEW_TILT = 0.08;
+const ISOLATION_OPACITY = 0.06;
 
 const container = document.getElementById("brain-viewer");
 
@@ -60,7 +51,6 @@ const rimLight = new THREE.DirectionalLight(0xc7d9ff, 1.3);
 rimLight.position.set(0, 5, -8);
 scene.add(rimLight);
 
-
 const controls = new OrbitControls(camera, renderer.domElement);
 
 controls.enableDamping = true;
@@ -91,7 +81,6 @@ controls.touches = {
     TWO: THREE.TOUCH.DOLLY_PAN
 };
 
-
 const loader = new GLTFLoader();
 const dracoLoader = new DRACOLoader();
 
@@ -105,7 +94,6 @@ let brainRoot = null;
 let manifest = null;
 let modelRadius = 1;
 let selectedMeshes = new Set();
-let brainTransparency = 0;
 let focusAnimation = null;
 let pointerStart = null;
 
@@ -388,6 +376,7 @@ function createMaterialVariants(original) {
     transparent.side = THREE.DoubleSide;
     transparent.transparent = true;
     transparent.depthWrite = false;
+    transparent.alphaTest = 0;
 
     const highlight = original.clone();
 
@@ -447,22 +436,17 @@ function applyVisualAppearance() {
             return;
         }
 
-        if (corticalMeshes.has(mesh) && brainTransparency > 0) {
+        if (selectedMeshes.size > 0) {
             const variants = getVisualMaterials(mesh);
 
             if (!variants) return;
-
-            const opacity = Math.max(
-                0.03,
-                1 - (brainTransparency / 100) * 0.97
-            );
 
             const materials = Array.isArray(variants)
                 ? variants.map(item => item.transparent)
                 : [variants.transparent];
 
             materials.forEach(material => {
-                material.opacity = opacity;
+                material.opacity = ISOLATION_OPACITY;
                 material.needsUpdate = true;
             });
 
@@ -475,30 +459,6 @@ function applyVisualAppearance() {
 
         mesh.material = original;
     });
-}
-
-function setTransparency(value) {
-    const numericValue = Number(value);
-
-    if (!Number.isFinite(numericValue)) {
-        return brainTransparency;
-    }
-
-    brainTransparency = THREE.MathUtils.clamp(numericValue, 0, 100);
-
-    applyVisualAppearance();
-
-    window.dispatchEvent(
-        new CustomEvent("brainviewer:transparency-changed", {
-            detail: { value: brainTransparency }
-        })
-    );
-
-    return brainTransparency;
-}
-
-function getTransparency() {
-    return brainTransparency;
 }
 
 function highlightMeshes(meshes) {
@@ -538,10 +498,6 @@ function getCameraDistance(radius, multiplier = 2.2) {
     return (radius / Math.sin(effectiveFov / 2)) * multiplier;
 }
 
-// Animates the camera around the target on an arc (direction slerp)
-// instead of a straight line, so opposite views (front <-> back)
-// never pass through the brain. camera.up is never modified,
-// because OrbitControls assumes Y is up.
 function animateCameraTo(center, direction, distance) {
     const startOffset = camera.position.clone().sub(controls.target);
     const startDistance = Math.max(startOffset.length(), 0.0001);
@@ -721,8 +677,6 @@ function getViewDirection(view) {
             return FRONT_AXIS.clone().negate();
 
         case "top": {
-            // Camera sits above the brain, tilted slightly toward the back,
-            // so the frontal pole points up on the screen.
             const posterior = FRONT_AXIS.clone().negate();
 
             return UP_AXIS.clone()
@@ -881,9 +835,6 @@ window.brainViewer = {
         focusAnimation = null;
         clearSelection();
     },
-
-    setTransparency,
-    getTransparency,
 
     setCameraView,
     zoomIn: () => zoomCamera(0.82),
