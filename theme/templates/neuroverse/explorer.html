@@ -56,52 +56,71 @@
     #brain-parts-list button:hover { background-color: var(--bx-paper) !important; }
     #brain-viewer { background: var(--bx-viewer); }
 
+    #brain-parts-list {
+        max-height: min(55vh, 420px);
+        max-height: min(55dvh, 420px);
+    }
+    #brain-parts-list > button {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 60px;
+    }
     #brain-parts-list::-webkit-scrollbar { width: 6px; }
     #brain-parts-list::-webkit-scrollbar-thumb { background: var(--bx-line); border-radius: 3px; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div id="explorer-page" class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+<div id="explorer-page" class="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
 
-    <header class="mb-6 sm:mb-8 max-w-2xl">
-            <h1 class="font-serif text-3xl sm:text-4xl font-semibold tracking-tight">Brain Explorer</h1>
-            <p class="text-muted mt-2 leading-relaxed">
-                Rotate the 3D model and select a structure to learn where it is, what it does, and what happens when it is damaged.
-            </p>
+    <header class="relative z-30 mb-4 sm:mb-6">
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+            <div class="min-w-0">
+                <h1 class="font-serif text-2xl sm:text-4xl font-semibold tracking-tight">Brain Explorer</h1>
+                <p class="hidden sm:block text-muted mt-2 leading-relaxed max-w-2xl">
+                    Rotate the 3D model and select a structure to learn where it is, what it does, and what happens when it is damaged.
+                </p>
+            </div>
+
+            <div id="structure-picker" class="relative w-full lg:w-[440px] shrink-0">
+                <label for="search-input" class="sr-only">Search structures</label>
+                <div class="relative">
+                    <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none"
+                         fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7" stroke-width="2"/>
+                        <path d="m16 16 4 4" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <input id="search-input" type="search" placeholder="Search or browse structures" autocomplete="off"
+                           aria-expanded="false" aria-controls="structure-panel"
+                           class="w-full bg-white border border-line rounded-lg pl-10 pr-24 py-3 text-base sm:text-sm placeholder-slate-400 focus:border-accent outline-none">
+                    <span id="structure-count" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted pointer-events-none">Loading...</span>
+                </div>
+
+                <div id="structure-panel"
+                     class="hidden absolute left-0 right-0 top-full mt-2 z-40 bg-white border border-line rounded-lg shadow-2xl p-3">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" data-category="all" class="category-filter is-active px-3 py-1.5 rounded-full text-xs">All</button>
+                            <button type="button" data-category="lobe" class="category-filter px-3 py-1.5 rounded-full text-xs">Lobes</button>
+                            <button type="button" data-category="cortex" class="category-filter px-3 py-1.5 rounded-full text-xs">Cortex</button>
+                            <button type="button" data-category="structure" class="category-filter px-3 py-1.5 rounded-full text-xs">Internal</button>
+                        </div>
+                        <button id="structure-close" type="button" aria-label="Close structure list"
+                                class="text-muted hover:text-white w-9 h-9 rounded-md text-lg leading-none shrink-0">&times;</button>
+                    </div>
+
+                    <div id="brain-parts-list" class="space-y-1.5 overflow-y-auto overscroll-contain pr-1">
+                        <p class="text-sm text-muted py-6 text-center">Loading structures...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </header>
 
-    <div class="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] gap-4 lg:gap-6 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 lg:gap-6 items-start">
 
-    
-        <aside class="order-2 lg:order-1 bg-white border border-line rounded-lg p-4 min-w-0">
-            <div class="flex items-baseline justify-between mb-3">
-                <h2 class="font-serif text-lg font-semibold">Structures</h2>
-                <span id="structure-count" class="text-xs text-muted">Loading...</span>
-            </div>
-
-            <label for="search-input" class="sr-only">Search structures</label>
-            <input id="search-input" type="search" placeholder="Search structures" autocomplete="off"
-                   class="w-full bg-paper border border-line rounded-md px-3 py-2.5 text-sm placeholder-slate-400 focus:border-accent outline-none mb-3">
-
-            <div class="flex flex-wrap gap-1.5 mb-3">
-                <button type="button" data-category="all" class="category-filter is-active px-3 py-1 rounded-full text-xs">All</button>
-                <button type="button" data-category="lobe" class="category-filter px-3 py-1 rounded-full text-xs">Lobes</button>
-                <button type="button" data-category="cortex" class="category-filter px-3 py-1 rounded-full text-xs">Cortex</button>
-                <button type="button" data-category="structure" class="category-filter px-3 py-1 rounded-full text-xs">Internal</button>
-                <button type="button" data-category="region" class="category-filter px-3 py-1 rounded-full text-xs">Regions</button>
-            </div>
-
-            <div id="brain-parts-list"
-                 class="space-y-1.5 max-h-[320px] sm:max-h-[400px] lg:max-h-[520px] overflow-y-auto overscroll-contain pr-1">
-                <p class="text-sm text-muted py-6 text-center">Loading structures...</p>
-            </div>
-        </aside>
-
-
-        <section class="order-1 lg:order-2 bg-white border border-line rounded-lg overflow-hidden min-w-0">
+        <section id="viewer-section" class="bg-white border border-line rounded-lg overflow-hidden min-w-0 scroll-mt-2">
             <div class="relative bg-paper">
-                <div id="brain-viewer" class="w-full h-[340px] sm:h-[460px] lg:h-[540px] xl:h-[600px]"></div>
+                <div id="brain-viewer" class="w-full h-[44vh] min-h-[300px] max-h-[440px] sm:h-[460px] sm:max-h-none lg:h-[560px] xl:h-[640px]"></div>
 
                 <p class="absolute top-3 left-3 text-xs text-muted bg-white/85 border border-line rounded px-2.5 py-1.5 pointer-events-none">
                     <span class="sm:hidden">Drag to rotate, pinch to zoom</span>
@@ -135,16 +154,17 @@
             </div>
 
             <div class="px-4 py-3 border-t border-line flex items-center justify-between gap-3">
-                <p class="text-xs text-muted">Select a structure to see its details.</p>
-                <button id="clear-selection" type="button" class="text-xs text-accent hover:underline whitespace-nowrap">Clear selection</button>
+                <p class="text-xs text-muted">Search above to pick a structure, or tap it on the model.</p>
+                <button id="clear-selection" type="button" class="text-xs text-accent hover:underline whitespace-nowrap py-1">Clear selection</button>
             </div>
         </section>
 
-        <aside class="order-3 bg-white border border-line rounded-lg p-4 sm:p-5 min-w-0">
+        <aside id="anatomy-panel"
+               class="bg-white border border-line rounded-lg p-4 sm:p-5 min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
             <h2 class="font-serif text-lg font-semibold mb-3">Anatomy</h2>
             <div id="brain-part-details" aria-live="polite">
                 <p class="text-sm text-muted leading-relaxed">
-                    Nothing selected yet. Choose a structure from the list or click it on the model to see its location, function, and the effects of damage.
+                    Nothing selected yet. Search for a structure above or tap it on the model to see its location, function, and the effects of damage.
                 </p>
             </div>
         </aside>
@@ -158,21 +178,107 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", () => {
+    const picker = document.getElementById("structure-picker");
+    const input = document.getElementById("search-input");
+    const panel = document.getElementById("structure-panel");
+    const list = document.getElementById("brain-parts-list");
+    const closeButton = document.getElementById("structure-close");
     const details = document.getElementById("brain-part-details");
-    if (!details) return;
+    const viewerSection = document.getElementById("viewer-section");
 
-    const emptyText = "Nothing selected yet";
+    if (!picker || !input || !panel || !list) return;
 
-    const observer = new MutationObserver(() => {
-        if (window.innerWidth >= 1024) return;
-        const content = details.textContent || "";
-        if (!content.trim() || content.includes(emptyText) || content.includes("No structure selected")) return;
-        requestAnimationFrame(() => {
-            details.scrollIntoView({ behavior: "smooth", block: "center" });
-        });
+    let pickedValue = "";
+    let scrollQueued = false;
+
+    function openPanel() {
+        panel.classList.remove("hidden");
+        input.setAttribute("aria-expanded", "true");
+    }
+
+    function closePanel() {
+        panel.classList.add("hidden");
+        input.setAttribute("aria-expanded", "false");
+    }
+
+    input.addEventListener("focus", () => {
+        if (pickedValue && input.value === pickedValue) {
+            pickedValue = "";
+            input.value = "";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        openPanel();
     });
 
-    observer.observe(details, { childList: true, subtree: true, characterData: true });
+    input.addEventListener("click", openPanel);
+    input.addEventListener("input", openPanel);
+
+    closeButton?.addEventListener("click", () => {
+        closePanel();
+        input.blur();
+    });
+
+    document.addEventListener("pointerdown", event => {
+        if (!picker.contains(event.target)) closePanel();
+    });
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            closePanel();
+            input.blur();
+        }
+    });
+
+    function focusPicked(key, label) {
+        const viewer = window.brainViewer;
+        if (!viewer || !viewer.isLoaded || !viewer.isLoaded()) return;
+
+        let target = null;
+
+        if (key.startsWith("manifest-")) {
+            const entry = viewer.getMapping().get(key.slice("manifest-".length));
+            if (entry) target = { name: entry.name };
+        }
+
+        if (!target && label) target = { name: label };
+        if (target) viewer.focusPart(target);
+    }
+
+    list.addEventListener("click", event => {
+        const item = event.target.closest("button[data-structure-key]");
+        if (!item) return;
+
+        const key = item.dataset.structureKey || "";
+        const labelElement = item.querySelector(".min-w-0")?.firstElementChild;
+        const label = labelElement ? labelElement.textContent.trim() : "";
+
+        setTimeout(() => {
+            pickedValue = input.value;
+            closePanel();
+            input.blur();
+            focusPicked(key, label);
+        }, 0);
+    }, true);
+
+    if (details && viewerSection) {
+        const emptyText = "Nothing selected yet";
+
+        const observer = new MutationObserver(() => {
+            if (window.innerWidth >= 1024 || scrollQueued) return;
+
+            const content = details.textContent || "";
+            if (!content.trim() || content.includes(emptyText) || content.includes("No structure selected")) return;
+
+            scrollQueued = true;
+
+            requestAnimationFrame(() => {
+                scrollQueued = false;
+                viewerSection.scrollIntoView({ behavior: "auto", block: "start" });
+            });
+        });
+
+        observer.observe(details, { childList: true, subtree: true, characterData: true });
+    }
 });
 </script>
 {% endblock %}

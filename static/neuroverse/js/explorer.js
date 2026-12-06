@@ -1,4 +1,3 @@
-
 document.addEventListener("DOMContentLoaded", () => {
     // =================================================
     // DOM ELEMENTS
@@ -436,12 +435,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 "Atlas category",
                 structure.category
             );
-
-            addDetailSection(
-                detailsPanel,
-                "Anatomical data source",
-                structure.source
-            );
         }
 
         if (related) {
@@ -475,6 +468,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 "This structure is identified in the 3D anatomical atlas. " +
                 "Detailed functional information has not yet been added " +
                 "to the anatomy database."
+            );
+        }
+
+        // The data source goes last so the anatomy information comes first.
+        if (structure.type === "manifest") {
+            addDetailSection(
+                detailsPanel,
+                "Anatomical data source",
+                structure.source
             );
         }
     }

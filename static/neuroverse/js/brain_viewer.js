@@ -1,4 +1,3 @@
-
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -6,6 +5,22 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
 const MODEL_URL = "/static/neuroverse/models/brain.glb";
 const MANIFEST_URL = "/static/neuroverse/models/manifest.json";
+
+// -------------------------------------------------
+// ANATOMICAL ORIENTATION OF THE GLB
+// -------------------------------------------------
+// SIDE_AXIS: direction the camera sits for the side view.
+// FRONT_AXIS: direction the camera sits for the front view
+//             (the way the brain's frontal pole faces).
+// Back view is always the exact opposite of FRONT_AXIS.
+// If front/back appear swapped, change FRONT_AXIS to (-1, 0, 0).
+// If the side view shows the wrong hemisphere, change SIDE_AXIS to (0, 0, -1).
+const SIDE_AXIS = new THREE.Vector3(0, 0, 1);
+const FRONT_AXIS = new THREE.Vector3(1, 0, 0);
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+
+// Must stay larger than controls.minPolarAngle so the top view is not clamped.
+const TOP_VIEW_TILT = 0.08;
 
 const container = document.getElementById("brain-viewer");
 
@@ -523,16 +538,27 @@ function getCameraDistance(radius, multiplier = 2.2) {
     return (radius / Math.sin(effectiveFov / 2)) * multiplier;
 }
 
-function animateCameraTo(center, direction, distance, up = camera.up) {
+// Animates the camera around the target on an arc (direction slerp)
+// instead of a straight line, so opposite views (front <-> back)
+// never pass through the brain. camera.up is never modified,
+// because OrbitControls assumes Y is up.
+function animateCameraTo(center, direction, distance) {
+    const startOffset = camera.position.clone().sub(controls.target);
+    const startDistance = Math.max(startOffset.length(), 0.0001);
+    const startDirection = startOffset.clone().normalize();
+    const endDirection = direction.clone().normalize();
+
     focusAnimation = {
-        startCamera: camera.position.clone(),
         startTarget: controls.target.clone(),
-        startUp: camera.up.clone(),
-        endCamera: center.clone().add(
-            direction.clone().normalize().multiplyScalar(distance)
-        ),
         endTarget: center.clone(),
-        endUp: up.clone().normalize(),
+        startDirection,
+        endDirection,
+        startDistance,
+        endDistance: distance,
+        rotation: new THREE.Quaternion().setFromUnitVectors(
+            startDirection,
+            endDirection
+        ),
         elapsed: 0,
         duration: 0.9
     };
@@ -581,6 +607,8 @@ function focusPart(part) {
     return true;
 }
 
+const IDENTITY_QUATERNION = new THREE.Quaternion();
+
 function updateFocusAnimation(deltaTime) {
     if (!focusAnimation) return;
 
@@ -595,9 +623,17 @@ function updateFocusAnimation(deltaTime) {
 
     const eased = progress * progress * (3 - 2 * progress);
 
-    camera.position.lerpVectors(
-        animation.startCamera,
-        animation.endCamera,
+    const step = new THREE.Quaternion()
+        .copy(IDENTITY_QUATERNION)
+        .slerp(animation.rotation, eased);
+
+    const direction = animation.startDirection
+        .clone()
+        .applyQuaternion(step);
+
+    const distance = THREE.MathUtils.lerp(
+        animation.startDistance,
+        animation.endDistance,
         eased
     );
 
@@ -607,16 +643,23 @@ function updateFocusAnimation(deltaTime) {
         eased
     );
 
-    camera.up.lerpVectors(
-        animation.startUp,
-        animation.endUp,
-        eased
-    ).normalize();
+    camera.position
+        .copy(controls.target)
+        .add(direction.multiplyScalar(distance));
+
+    camera.up.copy(UP_AXIS);
 
     if (progress >= 1) {
-        camera.position.copy(animation.endCamera);
         controls.target.copy(animation.endTarget);
-        camera.up.copy(animation.endUp);
+
+        camera.position
+            .copy(animation.endTarget)
+            .add(
+                animation.endDirection
+                    .clone()
+                    .multiplyScalar(animation.endDistance)
+            );
+
         focusAnimation = null;
     }
 
@@ -642,8 +685,10 @@ function fitCameraToBrain(root) {
 
     const distance = getCameraDistance(modelRadius, 1.45);
 
-    camera.up.set(0, 1, 0);
-    camera.position.copy(target).add(new THREE.Vector3(0, 0, distance));
+    camera.up.copy(UP_AXIS);
+    camera.position
+        .copy(target)
+        .add(SIDE_AXIS.clone().multiplyScalar(distance));
 
     camera.near = Math.max(distance / 1000, 0.001);
     camera.far = distance * 50;
@@ -664,17 +709,36 @@ function resetView() {
     updateActiveCameraButton("side");
 }
 
+function getViewDirection(view) {
+    switch (view) {
+        case "side":
+            return SIDE_AXIS.clone();
+
+        case "front":
+            return FRONT_AXIS.clone();
+
+        case "back":
+            return FRONT_AXIS.clone().negate();
+
+        case "top": {
+            // Camera sits above the brain, tilted slightly toward the back,
+            // so the frontal pole points up on the screen.
+            const posterior = FRONT_AXIS.clone().negate();
+
+            return UP_AXIS.clone()
+                .multiplyScalar(Math.cos(TOP_VIEW_TILT))
+                .add(posterior.multiplyScalar(Math.sin(TOP_VIEW_TILT)));
+        }
+
+        default:
+            return null;
+    }
+}
+
 function setCameraView(view) {
     if (!brainRoot) return;
 
-    const directions = {
-        side: new THREE.Vector3(0, 0, 1),
-        front: new THREE.Vector3(1, 0, 0),
-        top: new THREE.Vector3(0, 1, 0),
-        back: new THREE.Vector3(0, 0, -1)
-    };
-
-    const direction = directions[view];
+    const direction = getViewDirection(view);
 
     if (!direction) return;
 
@@ -684,11 +748,7 @@ function setCameraView(view) {
         modelRadius * 1.5
     );
 
-    const up = view === "top"
-        ? new THREE.Vector3(0, 0, -1)
-        : new THREE.Vector3(0, 1, 0);
-
-    animateCameraTo(center, direction, distance, up);
+    animateCameraTo(center, direction, distance);
     updateActiveCameraButton(view);
 }
 
