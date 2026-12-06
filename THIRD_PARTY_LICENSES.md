@@ -64,6 +64,3 @@ NEUROVERSE is an educational tool and is not intended for medical diagnosis or
 treatment.
 
 ---
-
-*Before publishing, confirm the terms above against the brainproject repository's
-`LICENSE` file and README, and against each library's own license file.*
